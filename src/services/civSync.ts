@@ -42,8 +42,8 @@ function configuredDelay(name: string, defaultSeconds: number): number {
   return parsed * 1000;
 }
 
-const rankChangeDelayMs = configuredDelay('CIVSYNC_ROLE_SETTLE_SECONDS', 2);
-const roleRemovalGraceMs = configuredDelay('CIVSYNC_REMOVAL_GRACE_SECONDS', 10);
+const rankChangeDelayMs = configuredDelay('CIVSYNC_ROLE_SETTLE_SECONDS', 5);
+const roleRemovalGraceMs = configuredDelay('CIVSYNC_REMOVAL_GRACE_SECONDS', 15);
 
 function deferredSync(group: string): SyncResult {
   return { status: 'deferred', group, changed: false, affected: 0, skipped: 0, linked: 0, pending: true };
