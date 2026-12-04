@@ -163,7 +163,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
     const badgeRows = await readSheet(
       SPREADSHEET_ID,
-      `${BADGE_SHEET_NAME}!G:J`,
+      `${BADGE_SHEET_NAME}!G2:J1000`,
     );
     if (!badgeRows || badgeRows.length === 0) {
       return interaction.editReply(
@@ -185,7 +185,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         (!iCol || iCol.trim() === '') &&
         (!j || j.trim() === '')
       ) {
-        badgeRowIndex = i + 1;
+        badgeRowIndex = i + 2;
         badgeFound = badge.toString();
         break;
       }
@@ -201,7 +201,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
     const mainRows = await readSheet(
       SPREADSHEET_ID,
-      `${MAIN_SHEET_NAME}!A108:K187`,
+      `${MAIN_SHEET_NAME}!A108:K287`,
     );
     if (!mainRows || mainRows.length === 0) {
       return interaction.editReply(
@@ -226,7 +226,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
     if (mainRowIndex === -1) {
       return interaction.editReply(
-        '❌ No free paths found in Main Sheet (Rows 106-185 where B, C, D are empty).',
+        '❌ No free paths found in Main Sheet (Rows 108-287 where B, C, D are empty).',
       );
     }
 
