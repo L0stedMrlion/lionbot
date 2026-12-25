@@ -75,7 +75,7 @@ function getDepartment(report: DutyReport) {
   };
 }
 
-function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disabled = false) {
+function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disabled = false, showControls = true) {
   const character = report.characters.find((entry) => entry.fullname);
   const department = getDepartment(report);
   const rank = character?.jobLabel || character?.job || 'Unknown rank';
@@ -119,7 +119,7 @@ function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disa
     ),
   );
 
-  return new ContainerBuilder()
+  const container = new ContainerBuilder()
     .setAccentColor(department.color)
     .addSectionComponents(header)
     .addSeparatorComponents(
@@ -129,11 +129,16 @@ function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disa
     .addSeparatorComponents(
       new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
     )
-    .addTextDisplayComponents(statistics)
-    .addSeparatorComponents(
+    .addTextDisplayComponents(statistics);
+
+  if (showControls) {
+    container.addSeparatorComponents(
       new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
-    )
-    .addActionRowComponents(row);
+    );
+    container.addActionRowComponents(row);
+  }
+
+  return container;
 }
 
 function buildStatusContainer(content: string, color = 0xed4245) {
@@ -232,7 +237,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         report = nextReport;
         await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
-          components: [buildDutyContainer(nextReport, period)],
+          components: [buildDutyContainer(nextReport, period, false, false)],
           allowedMentions: { parse: [] },
         });
       } catch (error) {
