@@ -146,7 +146,8 @@ export async function getDutyReport(
       COALESCE(AVG(duration), 0) AS averageSeconds,
       COALESCE(MAX(duration), 0) AS longestSeconds
     FROM duty_patrols
-    WHERE identifier IN (${placeholders})${conditions}`,
+    WHERE identifier IN (${placeholders})
+      AND job IN ('police', 'sahp')${conditions}`,
     params,
   );
 
