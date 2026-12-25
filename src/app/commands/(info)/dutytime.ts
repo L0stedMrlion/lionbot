@@ -232,7 +232,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         report = nextReport;
         await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
-          components: [buildDutyContainer(report, selectedPeriod)],
+          components: [buildDutyContainer(nextReport, period)],
           allowedMentions: { parse: [] },
         });
       } catch (error) {
