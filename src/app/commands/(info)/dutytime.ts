@@ -67,7 +67,7 @@ function safeText(value: string) {
 }
 
 function getDepartment(report: DutyReport) {
-  const job = report.characters.find((character) => character.job)?.job?.toLowerCase();
+  const job = report.characters[0]?.job?.toLowerCase();
   return departmentStyles[job ?? ''] ?? {
     label: 'Public Safety',
     color: 0x5865f2,
@@ -182,13 +182,21 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     }
 
     let selectedPeriod: DutyPeriod = 'all';
-    let report = await getDutyReport(characters, selectedPeriod);
-    const reportCache = new Map<DutyPeriod, DutyReport>([['all', report]]);
-    const pendingReports = new Map<DutyPeriod, Promise<DutyReport>>();
+    const loadReports = async (period: DutyPeriod) =>
+      Promise.all(characters.map((character) => getDutyReport([character], period)));
+
+    let reports = await loadReports(selectedPeriod);
+    const reportCache = new Map<DutyPeriod, DutyReport[]>([['all', reports]]);
+    const pendingReports = new Map<DutyPeriod, Promise<DutyReport[]>>();
+
+    const buildReports = (items: DutyReport[], period: DutyPeriod, disabled = false, showControls = true) =>
+      items.map((item, index) =>
+        buildDutyContainer(item, period, disabled, showControls && index === 0),
+      );
 
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
-      components: [buildDutyContainer(report, selectedPeriod)],
+      components: buildReports(reports, selectedPeriod),
       allowedMentions: { parse: [] },
     });
 
@@ -208,7 +216,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
       await component.deferUpdate();
 
-      const department = getDepartment(report);
+      const department = getDepartment(reports[0]);
       const loadingMessage = await component.message.reply({
         flags: MessageFlags.IsComponentsV2,
         components: [buildLoadingContainer(period, department.color)],
@@ -218,26 +226,26 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       try {
         selectedPeriod = period;
 
-        let nextReport = reportCache.get(period);
-        if (!nextReport) {
+        let nextReports = reportCache.get(period);
+        if (!nextReports) {
           let pendingReport = pendingReports.get(period);
           if (!pendingReport) {
-            pendingReport = getDutyReport(characters, period);
+            pendingReport = loadReports(period);
             pendingReports.set(period, pendingReport);
           }
 
           try {
-            nextReport = await pendingReport;
-            reportCache.set(period, nextReport);
+            nextReports = await pendingReport;
+            reportCache.set(period, nextReports);
           } finally {
             pendingReports.delete(period);
           }
         }
 
-        report = nextReport;
+        reports = nextReports;
         await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
-          components: [buildDutyContainer(nextReport, period, false, false)],
+          components: buildReports(nextReports, period, false, false),
           allowedMentions: { parse: [] },
         });
       } catch (error) {
@@ -254,7 +262,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     collector.on('end', async () => {
       await interaction
         .editReply({
-          components: [buildDutyContainer(report, selectedPeriod, true)],
+          components: buildReports(reports, selectedPeriod, true),
         })
         .catch(() => undefined);
     });
