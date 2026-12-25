@@ -18,6 +18,7 @@ import {
   truncateChoiceName,
   hasManagementAccess,
   sendManagementLog,
+  withTimeout,
 } from '../../../utils/managementCommands';
 
 const PERMISSIONS: string[] = [
@@ -96,10 +97,7 @@ async function respondAutocomplete(interaction: AutocompleteInteraction) {
        WHERE active = 1
        ORDER BY label ASC`,
     );
-    const result = await Promise.race([
-      query,
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
-    ]);
+    const result = await withTimeout(query, 1200);
 
     if (!result) {
       await interaction.respond([]);
