@@ -136,10 +136,22 @@ function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disa
     .addActionRowComponents(row);
 }
 
-function buildStatusContainer(content: string) {
+function buildStatusContainer(content: string, color = 0xed4245) {
   return new ContainerBuilder()
-    .setAccentColor(0xed4245)
+    .setAccentColor(color)
     .addTextDisplayComponents(new TextDisplayBuilder().setContent(content));
+}
+
+function buildLoadingContainer(period: DutyPeriod, color: number) {
+  const label = periods.find((entry) => entry.id === period)?.label ?? period;
+
+  return new ContainerBuilder()
+    .setAccentColor(color)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## ⏳ Loading ${label}\nPlease wait while the duty statistics are being prepared...`,
+      ),
+    );
 }
 
 export async function chatInput({ interaction }: ChatInputCommandContext) {
@@ -166,6 +178,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
     let selectedPeriod: DutyPeriod = 'all';
     let report = await getDutyReport(characters, selectedPeriod);
+    const reportCache = new Map<DutyPeriod, DutyReport>([['all', report]]);
+    const pendingReports = new Map<DutyPeriod, Promise<DutyReport>>();
 
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
@@ -189,24 +203,46 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
       await component.deferUpdate();
 
+      const department = getDepartment(report);
+      const loadingMessage = await component.message.reply({
+        flags: MessageFlags.IsComponentsV2,
+        components: [buildLoadingContainer(period, department.color)],
+        allowedMentions: { parse: [] },
+      });
+
       try {
         selectedPeriod = period;
-        report = await getDutyReport(characters, selectedPeriod);
 
-        await component.message.reply({
+        let nextReport = reportCache.get(period);
+        if (!nextReport) {
+          let pendingReport = pendingReports.get(period);
+          if (!pendingReport) {
+            pendingReport = getDutyReport(characters, period);
+            pendingReports.set(period, pendingReport);
+          }
+
+          try {
+            nextReport = await pendingReport;
+            reportCache.set(period, nextReport);
+          } finally {
+            pendingReports.delete(period);
+          }
+        }
+
+        report = nextReport;
+        await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
           components: [buildDutyContainer(report, selectedPeriod)],
           allowedMentions: { parse: [] },
         });
       } catch (error) {
         console.error(`[DutyTime] Failed to load ${period} statistics:`, error);
-        await component.message.reply({
+        await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
           components: [
-            buildStatusContainer('## Unable to load statistics\nPlease try again later.'),
+            buildStatusContainer('## Unable to load statistics\nPlease try again later.', department.color),
           ],
         });
-        collector.stop();
       }
     });
 
