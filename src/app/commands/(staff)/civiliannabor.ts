@@ -41,6 +41,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
   const targetUser = interaction.options.getUser('user', true);
 
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
   try {
     const thumbnailComponent = new ThumbnailBuilder({
       media: {
@@ -105,19 +107,17 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       }
     }
 
-    await interaction.reply({
+    await interaction.editReply({
       content:
         `✅ Zpráva o přijetí byla úspěšně odeslána uživateli <@${targetUser.id}>.\n` +
         (roleAdded
           ? `✅ Role <@&${ROLE_ID}> byla uživateli úspěšně přidělena.`
           : `⚠️ Roli se nepodařilo přidělit (uživatel možná není na serveru).`),
-      flags: MessageFlags.Ephemeral,
     });
   } catch (error) {
     console.error('Failed to send DM:', error);
-    await interaction.reply({
+    await interaction.editReply({
       content: `❌ Nepodařilo se odeslat DM uživateli <@${targetUser.id}>. Je možné, že má vypnuté DMs.`,
-      flags: MessageFlags.Ephemeral,
     });
   }
 }
