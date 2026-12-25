@@ -39,6 +39,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
   const targetUser = interaction.options.getUser('user', true);
 
+  await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
   try {
     const thumbnailComponent = new ThumbnailBuilder({
       media: {
@@ -81,15 +83,13 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       components: [sectionComponent, separator, senderText],
     });
 
-    await interaction.reply({
+    await interaction.editReply({
       content: `✅ Zpráva o no-clipu byla úspěšně odeslána uživateli <@${targetUser.id}>.`,
-      flags: MessageFlags.Ephemeral,
     });
   } catch (error) {
     console.error('Failed to send DM:', error);
-    await interaction.reply({
+    await interaction.editReply({
       content: `❌ Nepodařilo se odeslat DM uživateli <@${targetUser.id}>. Je možné, že má vypnuté DMs.`,
-      flags: MessageFlags.Ephemeral,
     });
   }
 }
