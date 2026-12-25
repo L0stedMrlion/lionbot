@@ -75,7 +75,7 @@ function getDepartment(report: DutyReport) {
   };
 }
 
-function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disabled = false, showControls = true) {
+function buildDutyContainer(report: DutyReport) {
   const character = report.characters.find((entry) => entry.fullname);
   const department = getDepartment(report);
   const rank = character?.jobLabel || character?.job || 'Unknown rank';
@@ -109,16 +109,6 @@ function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disa
       : ''),
   );
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    ...periods.map((period) =>
-      new ButtonBuilder()
-        .setCustomId(`dutytime:${period.id}`)
-        .setLabel(period.label)
-        .setStyle(selectedPeriod === period.id ? ButtonStyle.Primary : ButtonStyle.Secondary)
-        .setDisabled(disabled),
-    ),
-  );
-
   const container = new ContainerBuilder()
     .setAccentColor(department.color)
     .addSectionComponents(header)
@@ -130,13 +120,6 @@ function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disa
       new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
     )
     .addTextDisplayComponents(statistics);
-
-  if (showControls) {
-    container.addSeparatorComponents(
-      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
-    );
-    container.addActionRowComponents(row);
-  }
 
   return container;
 }
@@ -252,20 +235,6 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       await component.deferUpdate();
 
       const character = characters[characterIndex];
-      const characterReport = {
-        characters: [character],
-        statistics: {
-          shiftCount: 0,
-          totalSeconds: 0,
-          averageSeconds: 0,
-          longestSeconds: 0,
-        },
-        active: Number(character.active) === 1,
-        period,
-        periodLabel: periods.find((entry) => entry.id === period)?.label ?? period,
-        startDate: null,
-        endDate: null,
-      } satisfies DutyReport;
       const department = departmentStyles[character.job?.toLowerCase() ?? ''] ?? {
         label: 'Public Safety',
         color: 0x5865f2,
@@ -282,7 +251,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         const report = await getDutyReport([character], period);
         await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
-          components: [buildDutyContainer(report, period, false, false)],
+          components: [buildDutyContainer(report)],
           allowedMentions: { parse: [] },
         });
       } catch (error) {
