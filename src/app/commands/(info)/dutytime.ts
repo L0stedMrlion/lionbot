@@ -46,6 +46,12 @@ function safeText(value: string) {
   return escapeMarkdown(value).replace(/@/g, '@\u200b');
 }
 
+function buildStatusPanel(content: string) {
+  return new ContainerBuilder()
+    .setAccentColor(0xed4245)
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent(content));
+}
+
 function buildDutyPanel(report: DutyReport, selected: DutyPeriod, disabled = false) {
   const characters = report.characters
     .map((character) => {
@@ -102,11 +108,13 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
     if (!characters.length) {
       await interaction.editReply({
-        content:
-          target.id === interaction.user.id
-            ? 'Your Discord account is not linked to a character in the duty system yet.'
-            : 'This member does not have a linked character in the duty system yet.',
-        components: [],
+        components: [
+          buildStatusPanel(
+            target.id === interaction.user.id
+              ? 'Your Discord account is not linked to a character in the duty system yet.'
+              : 'This member does not have a linked character in the duty system yet.',
+          ),
+        ],
       });
       return;
     }
@@ -144,8 +152,9 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         });
       } catch {
         await interaction.editReply({
-          content: 'Unable to load duty statistics. Please try again later.',
-          components: [],
+          components: [
+            buildStatusPanel('Unable to load duty statistics. Please try again later.'),
+          ],
         });
         collector.stop();
       }
@@ -162,8 +171,9 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
   } catch (error) {
     console.error('[DutyTime] Failed to load duty statistics:', error);
     await interaction.editReply({
-      content: 'Unable to load duty statistics. Please try again later.',
-      components: [],
+      components: [
+        buildStatusPanel('Unable to load duty statistics. Please try again later.'),
+      ],
     });
   }
 }
