@@ -173,8 +173,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         components: [
           buildStatusContainer(
             target.id === interaction.user.id
-              ? '## Character not synchronized\nPlease join the game so LionBot can synchronize your Discord account.'
-              : '## Member not synchronized\nThis member must join the game so LionBot can synchronize their Discord account.',
+              ? '## Character not synchronized\nJoin the game and go on duty to synchronize your character. Changes will appear immediately.'
+              : '## Member not synchronized\nThey just need to join the game and go on duty to synchronize their character. Changes will appear immediately.',
           ),
         ],
       });
