@@ -75,7 +75,7 @@ function getDepartment(report: DutyReport) {
   };
 }
 
-function buildDutyContainer(report: DutyReport) {
+function buildDutyContainer(report: DutyReport, characterIndex?: number, disabled = false) {
   const character = report.characters.find((entry) => entry.fullname);
   const department = getDepartment(report);
   const rank = character?.jobLabel || character?.job || 'Unknown rank';
@@ -121,6 +121,23 @@ function buildDutyContainer(report: DutyReport) {
     )
     .addTextDisplayComponents(statistics);
 
+  if (characterIndex !== undefined) {
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      ...periods.map((period) =>
+        new ButtonBuilder()
+          .setCustomId(`dutytime:${characterIndex}:${period.id}`)
+          .setLabel(period.label)
+          .setStyle(report.period === period.id ? ButtonStyle.Primary : ButtonStyle.Secondary)
+          .setDisabled(disabled),
+      ),
+    );
+
+    container.addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+    );
+    container.addActionRowComponents(row);
+  }
+
   return container;
 }
 
@@ -140,46 +157,6 @@ function buildLoadingContainer(period: DutyPeriod, color: number) {
         `## ⏳ Loading ${label}\nPlease wait while the duty statistics are being prepared...`,
       ),
     );
-}
-
-function buildCharacterContainer(character: DutyReport['characters'][number], index: number, disabled = false) {
-  const job = character.job?.toLowerCase() ?? '';
-  const department = departmentStyles[job] ?? {
-    label: 'Public Safety',
-    color: 0x5865f2,
-    logo: 'https://cdn.discordapp.com/icons/1370049967023980594/f16aacba1b59dcef72fca7cb450ed827.webp?size=1024',
-  };
-  const rank = character.jobLabel || character.job || 'Unknown rank';
-  const header = new SectionBuilder()
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent(
-        `# ${department.label}\n**${safeText(character.fullname || 'Unknown')}**\n*${safeText(rank)}*`,
-      ),
-    )
-    .setThumbnailAccessory(new ThumbnailBuilder().setURL(department.logo));
-
-  const status = new TextDisplayBuilder().setContent(
-    `> ${Number(character.active) === 1 ? '🟢 Currently on duty' : '⚫ Off duty'}\n\nSelect a period to view this character's duty statistics.`,
-  );
-
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    ...periods.map((period) =>
-      new ButtonBuilder()
-        .setCustomId(`dutytime:${index}:${period.id}`)
-        .setLabel(period.label)
-        .setStyle(ButtonStyle.Secondary)
-        .setDisabled(disabled),
-    ),
-  );
-
-  return new ContainerBuilder()
-    .setAccentColor(department.color)
-    .addSectionComponents(header)
-    .addSeparatorComponents(
-      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
-    )
-    .addTextDisplayComponents(status)
-    .addActionRowComponents(row);
 }
 
 export async function chatInput({ interaction }: ChatInputCommandContext) {
@@ -204,9 +181,13 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       return;
     }
 
+    const initialReports = await Promise.all(
+      characters.map((character) => getDutyReport([character], 'all')),
+    );
+
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
-      components: characters.map((character, index) => buildCharacterContainer(character, index)),
+      components: initialReports.map((report, index) => buildDutyContainer(report, index)),
       allowedMentions: { parse: [] },
     });
 
@@ -268,7 +249,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     collector.on('end', async () => {
       await interaction
         .editReply({
-          components: characters.map((character, index) => buildCharacterContainer(character, index, true)),
+          components: initialReports.map((report, index) => buildDutyContainer(report, index, true)),
         })
         .catch(() => undefined);
     });
