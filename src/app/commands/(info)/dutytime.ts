@@ -6,7 +6,6 @@ import {
   ButtonStyle,
   ComponentType,
   EmbedBuilder,
-  MessageFlags,
   escapeMarkdown,
 } from 'discord.js';
 import {
@@ -24,10 +23,22 @@ const periods: { id: DutyPeriod; label: string }[] = [
   { id: 'all', label: 'All Time' },
 ];
 
-const departmentStyles: Record<string, { label: string; color: number }> = {
-  police: { label: 'PD', color: 0x3498db },
-  ambulance: { label: 'EMS', color: 0xe74c3c },
-  fire: { label: 'FD', color: 0x992d22 },
+const departmentStyles: Record<string, { label: string; color: number; logo: string }> = {
+  police: {
+    label: 'LSPD',
+    color: 3434176,
+    logo: 'https://cdn.discordapp.com/attachments/1287133753356980329/1369380612921757766/LSPD1.png',
+  },
+  ambulance: {
+    label: 'EMS',
+    color: 14035755,
+    logo: 'https://r2.fivemanage.com/zlqBQerSIEakQVh7POEZe/ems(3).png',
+  },
+  firedept: {
+    label: 'Fire Department',
+    color: 12389645,
+    logo: 'https://r2.fivemanage.com/zlqBQerSIEakQVh7POEZe/lsfd_logo(2).png',
+  },
 };
 
 export const command: CommandData = {
@@ -55,7 +66,11 @@ function buildStatusPanel(content: string) {
 
 function getDepartment(report: DutyReport) {
   const job = report.characters.find((character) => character.job)?.job?.toLowerCase();
-  return departmentStyles[job ?? ''] ?? { label: 'Public Safety', color: 0x5865f2 };
+  return departmentStyles[job ?? ''] ?? {
+    label: 'Public Safety',
+    color: 0x5865f2,
+    logo: 'https://cdn.discordapp.com/icons/1370049967023980594/f16aacba1b59dcef72fca7cb450ed827.webp?size=1024',
+  };
 }
 
 function buildDutyEmbed(report: DutyReport) {
@@ -67,6 +82,7 @@ function buildDutyEmbed(report: DutyReport) {
   const embed = new EmbedBuilder()
     .setColor(department.color)
     .setTitle(`${department.label} Duty Statistics`)
+    .setThumbnail(department.logo)
     .addFields(
       { name: 'Name', value: safeText(character?.fullname || 'Unknown'), inline: true },
       { name: 'Rank', value: safeText(rank), inline: true },
@@ -109,13 +125,9 @@ function buildPeriodRow(selected: DutyPeriod, disabled = false) {
 }
 
 export async function chatInput({ interaction }: ChatInputCommandContext) {
-  const selectedUser = interaction.options.getUser('user');
-  const target = selectedUser ?? interaction.user;
-  const isPublic = selectedUser !== null;
+  const target = interaction.options.getUser('user') ?? interaction.user;
 
-  await interaction.deferReply(
-    isPublic ? {} : { flags: MessageFlags.Ephemeral },
-  );
+  await interaction.deferReply();
 
   try {
     const characters = await getDutyCharacters(target.id);
@@ -160,37 +172,22 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         selectedPeriod = period;
         report = await getDutyReport(characters, selectedPeriod);
 
-        if (isPublic) {
-          await component.message.reply({
-            embeds: [buildDutyEmbed(report)],
-            allowedMentions: { parse: [] },
-          });
-          await component.update({
-            components: [buildPeriodRow(selectedPeriod)],
-          });
-        } else {
-          await component.update({
-            embeds: [buildDutyEmbed(report)],
-            components: [buildPeriodRow(selectedPeriod)],
-            allowedMentions: { parse: [] },
-          });
-        }
+        await component.message.reply({
+          embeds: [buildDutyEmbed(report)],
+          allowedMentions: { parse: [] },
+        });
+        await component.update({
+          components: [buildPeriodRow(selectedPeriod)],
+        });
       } catch {
-        if (isPublic) {
-          await component.reply({
-            embeds: [
-              buildStatusPanel('Unable to load duty statistics. Please try again later.'),
-            ],
-            flags: MessageFlags.Ephemeral,
-          });
-        } else {
-          await component.update({
-            embeds: [
-              buildStatusPanel('Unable to load duty statistics. Please try again later.'),
-            ],
-            components: [],
-          });
-        }
+        await component.message.reply({
+          embeds: [
+            buildStatusPanel('Unable to load duty statistics. Please try again later.'),
+          ],
+        });
+        await component.update({
+          components: [],
+        });
         collector.stop();
       }
     });
