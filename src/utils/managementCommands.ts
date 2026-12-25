@@ -19,6 +19,21 @@ interface ManagementLogData {
   details?: string;
 }
 
+export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | null> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => {
+        timeout = setTimeout(() => resolve(null), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
 export function createManagementEmbed(title: string, description?: string) {
   const embed = new EmbedBuilder()
     .setColor(EMBED_COLOR)
