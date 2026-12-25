@@ -5,11 +5,8 @@ import {
   ButtonBuilder,
   ButtonStyle,
   ComponentType,
-  ContainerBuilder,
+  EmbedBuilder,
   MessageFlags,
-  SeparatorBuilder,
-  SeparatorSpacingSize,
-  TextDisplayBuilder,
   escapeMarkdown,
 } from 'discord.js';
 import {
@@ -29,7 +26,7 @@ const periods: { id: DutyPeriod; label: string }[] = [
 
 export const command: CommandData = {
   name: 'dutytime',
-  description: 'Shows LSPD and SAHP duty statistics',
+  description: 'Shows LSPD, FD and EMS duty statistics',
   integration_types: [0],
   contexts: [0],
   options: [
@@ -47,12 +44,10 @@ function safeText(value: string) {
 }
 
 function buildStatusPanel(content: string) {
-  return new ContainerBuilder()
-    .setAccentColor(0xed4245)
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(content));
+  return new EmbedBuilder().setColor(0xed4245).setDescription(content);
 }
 
-function buildDutyPanel(report: DutyReport, selected: DutyPeriod, disabled = false) {
+function buildDutyEmbed(report: DutyReport) {
   const characters = report.characters
     .map((character) => {
       const name = safeText(character.fullname || 'Unknown character');
@@ -63,13 +58,12 @@ function buildDutyPanel(report: DutyReport, selected: DutyPeriod, disabled = fal
 
   const stats = report.statistics;
   const content =
-    '# 👮 LSPD Duty Statistics\n' +
     `**Officer:** ${safeText(report.characters[0]?.fullname || 'Unknown')}\n` +
     `**Status:** ${report.active ? '🟢 Currently on duty' : '⚫ Off duty'}\n\n` +
-    '### Character(s)\n' +
+    '**Character(s)**\n' +
     (characters || '> No character details available') +
     '\n\n' +
-    `### 📊 ${report.periodLabel}\n` +
+    `**📊 ${report.periodLabel}**\n` +
     `> **Total duty:** \`${formatDutyDuration(stats.totalSeconds)}\`\n` +
     `> **Shifts:** \`${Number(stats.shiftCount)}\`\n` +
     `> **Average shift:** \`${formatDutyDuration(stats.averageSeconds)}\`\n` +
@@ -78,7 +72,14 @@ function buildDutyPanel(report: DutyReport, selected: DutyPeriod, disabled = fal
       ? '\n\n> ℹ️ The currently active shift is not included until it is closed.'
       : '');
 
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+  return new EmbedBuilder()
+    .setColor(0x1f8b4c)
+    .setTitle('👮 Public Safety Duty Statistics')
+    .setDescription(content);
+}
+
+function buildPeriodRow(selected: DutyPeriod, disabled = false) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
     ...periods.map((period) =>
       new ButtonBuilder()
         .setCustomId(`dutytime:${period.id}`)
@@ -87,23 +88,13 @@ function buildDutyPanel(report: DutyReport, selected: DutyPeriod, disabled = fal
         .setDisabled(disabled),
     ),
   );
-
-  return new ContainerBuilder()
-    .setAccentColor(0x1f8b4c)
-    .addTextDisplayComponents(new TextDisplayBuilder().setContent(content))
-    .addSeparatorComponents(
-      new SeparatorBuilder()
-        .setDivider(true)
-        .setSpacing(SeparatorSpacingSize.Small),
-    )
-    .addActionRowComponents(row);
 }
 
 export async function chatInput({ interaction }: ChatInputCommandContext) {
   const target = interaction.options.getUser('user') ?? interaction.user;
 
   await interaction.deferReply({
-    flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2,
+    flags: MessageFlags.Ephemeral,
   });
 
   try {
@@ -111,7 +102,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
 
     if (!characters.length) {
       await interaction.editReply({
-        components: [
+        embeds: [
           buildStatusPanel(
             target.id === interaction.user.id
               ? 'Your character is not synchronized yet. Please join the game so LionBot can synchronize your Discord account.'
@@ -126,7 +117,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     let report = await getDutyReport(characters, selectedPeriod);
 
     await interaction.editReply({
-      components: [buildDutyPanel(report, selectedPeriod)],
+      embeds: [buildDutyEmbed(report)],
+      components: [buildPeriodRow(selectedPeriod)],
       allowedMentions: { parse: [] },
     });
 
@@ -150,14 +142,14 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         selectedPeriod = period;
         report = await getDutyReport(characters, selectedPeriod);
         await interaction.editReply({
-          components: [buildDutyPanel(report, selectedPeriod)],
+          embeds: [buildDutyEmbed(report)],
+          components: [buildPeriodRow(selectedPeriod)],
           allowedMentions: { parse: [] },
         });
       } catch {
         await interaction.editReply({
-          components: [
-            buildStatusPanel('Unable to load duty statistics. Please try again later.'),
-          ],
+          embeds: [buildStatusPanel('Unable to load duty statistics. Please try again later.')],
+          components: [],
         });
         collector.stop();
       }
@@ -166,7 +158,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     collector.on('end', async () => {
       await interaction
         .editReply({
-          components: [buildDutyPanel(report, selectedPeriod, true)],
+          embeds: [buildDutyEmbed(report)],
+          components: [buildPeriodRow(selectedPeriod, true)],
           allowedMentions: { parse: [] },
         })
         .catch(() => undefined);
@@ -174,9 +167,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
   } catch (error) {
     console.error('[DutyTime] Failed to load duty statistics:', error);
     await interaction.editReply({
-      components: [
-        buildStatusPanel('Unable to load duty statistics. Please try again later.'),
-      ],
+      embeds: [buildStatusPanel('Unable to load duty statistics. Please try again later.')],
+      components: [],
     });
   }
 }
