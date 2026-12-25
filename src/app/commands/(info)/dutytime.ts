@@ -73,7 +73,10 @@ function buildDutyPanel(report: DutyReport, selected: DutyPeriod, disabled = fal
     `> **Total duty:** \`${formatDutyDuration(stats.totalSeconds)}\`\n` +
     `> **Shifts:** \`${Number(stats.shiftCount)}\`\n` +
     `> **Average shift:** \`${formatDutyDuration(stats.averageSeconds)}\`\n` +
-    `> **Longest shift:** \`${formatDutyDuration(stats.longestSeconds)}\``;
+    `> **Longest shift:** \`${formatDutyDuration(stats.longestSeconds)}\`` +
+    (report.active
+      ? '\n\n> ℹ️ The currently active shift is not included until it is closed.'
+      : '');
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     ...periods.map((period) =>
