@@ -187,6 +187,8 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         return;
       }
 
+      await component.deferUpdate();
+
       try {
         selectedPeriod = period;
         report = await getDutyReport(characters, selectedPeriod);
@@ -196,15 +198,14 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
           components: [buildDutyContainer(report, selectedPeriod)],
           allowedMentions: { parse: [] },
         });
-        await component.deferUpdate();
-      } catch {
+      } catch (error) {
+        console.error(`[DutyTime] Failed to load ${period} statistics:`, error);
         await component.message.reply({
           flags: MessageFlags.IsComponentsV2,
           components: [
             buildStatusContainer('## Unable to load statistics\nPlease try again later.'),
           ],
         });
-        await component.deferUpdate();
         collector.stop();
       }
     });
