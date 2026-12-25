@@ -116,7 +116,7 @@ export async function getDutyCharacters(discordId: string) {
       AND jg.grade = u.job_grade
     WHERE dt.discord_id = ?
       AND (
-        dt.active = 1
+        u.job IN ('police', 'fire', 'ambulance')
         OR EXISTS (
           SELECT 1
           FROM duty_patrols dp
