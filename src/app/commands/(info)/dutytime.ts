@@ -100,7 +100,7 @@ function buildDutyContainer(report: DutyReport, selectedPeriod: DutyPeriod, disa
 
   const statistics = new TextDisplayBuilder().setContent(
     `### 📊 ${report.periodLabel}\n` +
-    `> **Total duty:** \`${formatDutyDuration(stats.totalSeconds)}\`\n` +
+    `> **Total duty:** \`${(Number(stats.totalSeconds || 0) / 3600).toFixed(1)} hours\`\n` +
     `> **Shifts:** \`${Number(stats.shiftCount)}\`\n` +
     `> **Average shift:** \`${formatDutyDuration(stats.averageSeconds)}\`\n` +
     `> **Longest shift:** \`${formatDutyDuration(stats.longestSeconds)}\`` +
