@@ -140,7 +140,7 @@ export async function getDutyReport(
   const placeholders = identifiers.map(() => '?').join(', ');
 
   const conditions = range.startDate
-    ? ` AND date >= ? AND date < ?`
+    ? ` AND dp.date >= ? AND dp.date < ?`
     : '';
   const params: (string | number)[] = [...identifiers];
 
@@ -156,7 +156,7 @@ export async function getDutyReport(
       COALESCE(MAX(duration), 0) AS longestSeconds
     FROM duty_patrols dp
     WHERE dp.identifier IN (${placeholders})
-      AND dp.job IN ('police', 'sahp')${conditions.replace(/date/g, 'dp.date')}`,
+      AND dp.job IN ('police', 'sahp')${conditions}`,
     params,
   );
 
