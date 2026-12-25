@@ -116,12 +116,12 @@ export async function getDutyCharacters(discordId: string) {
       AND jg.grade = u.job_grade
     WHERE dt.discord_id = ?
       AND (
-        u.job IN ('police', 'fire', 'ambulance')
+        u.job IN ('police', 'firedept', 'ambulance')
         OR EXISTS (
           SELECT 1
           FROM duty_patrols dp
           WHERE dp.identifier = dt.identifier
-            AND dp.job IN ('police', 'fire', 'ambulance')
+            AND dp.job IN ('police', 'firedept', 'ambulance')
         )
       )
     ORDER BY dt.active DESC, dt.total_seconds DESC`,
@@ -160,7 +160,7 @@ export async function getDutyReport(
       COALESCE(MAX(duration), 0) AS longestSeconds
     FROM duty_patrols dp
     WHERE dp.identifier IN (${placeholders})
-      AND dp.job IN ('police', 'fire', 'ambulance')${conditions}`,
+      AND dp.job IN ('police', 'firedept', 'ambulance')${conditions}`,
     params,
   );
 
