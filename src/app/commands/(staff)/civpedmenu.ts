@@ -89,13 +89,23 @@ async function respondAutocomplete(interaction: AutocompleteInteraction) {
     }
 
     const input = String(focused.value).trim().toLowerCase();
-    const [rows] = await db.execute<AllowedRow[]>(
+    const query = db.execute<AllowedRow[]>(
       `SELECT discord_id, name
        FROM ped_allowed
        WHERE active = 1
        ORDER BY name ASC`,
     );
+    const result = await Promise.race([
+      query,
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
+    ]);
 
+    if (!result) {
+      await interaction.respond([]);
+      return;
+    }
+
+    const [rows] = result;
     const choices = rows
       .filter(
         (row) =>
