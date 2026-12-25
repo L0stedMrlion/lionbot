@@ -135,6 +135,10 @@ export async function getDutyReport(
   characters: DutyCharacter[],
   period: DutyPeriod,
 ): Promise<DutyReport> {
+  if (!characters.length) {
+    throw new Error('Cannot load duty statistics without a linked character');
+  }
+
   const range = getPeriodRange(period);
   const identifiers = characters.map((character) => character.identifier);
   const placeholders = identifiers.map(() => '?').join(', ');
