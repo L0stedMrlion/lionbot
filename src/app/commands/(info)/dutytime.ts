@@ -159,6 +159,46 @@ function buildLoadingContainer(period: DutyPeriod, color: number) {
     );
 }
 
+function buildCharacterContainer(character: DutyReport['characters'][number], index: number, disabled = false) {
+  const job = character.job?.toLowerCase() ?? '';
+  const department = departmentStyles[job] ?? {
+    label: 'Public Safety',
+    color: 0x5865f2,
+    logo: 'https://cdn.discordapp.com/icons/1370049967023980594/f16aacba1b59dcef72fca7cb450ed827.webp?size=1024',
+  };
+  const rank = character.jobLabel || character.job || 'Unknown rank';
+  const header = new SectionBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `# ${department.label}\n**${safeText(character.fullname || 'Unknown')}**\n*${safeText(rank)}*`,
+      ),
+    )
+    .setThumbnailAccessory(new ThumbnailBuilder().setURL(department.logo));
+
+  const status = new TextDisplayBuilder().setContent(
+    `> ${Number(character.active) === 1 ? '🟢 Currently on duty' : '⚫ Off duty'}\n\nSelect a period to view this character's duty statistics.`,
+  );
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    ...periods.map((period) =>
+      new ButtonBuilder()
+        .setCustomId(`dutytime:${index}:${period.id}`)
+        .setLabel(period.label)
+        .setStyle(ButtonStyle.Secondary)
+        .setDisabled(disabled),
+    ),
+  );
+
+  return new ContainerBuilder()
+    .setAccentColor(department.color)
+    .addSectionComponents(header)
+    .addSeparatorComponents(
+      new SeparatorBuilder().setDivider(true).setSpacing(SeparatorSpacingSize.Small),
+    )
+    .addTextDisplayComponents(status)
+    .addActionRowComponents(row);
+}
+
 export async function chatInput({ interaction }: ChatInputCommandContext) {
   const target = interaction.options.getUser('user') ?? interaction.user;
 
@@ -181,22 +221,9 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       return;
     }
 
-    let selectedPeriod: DutyPeriod = 'all';
-    const loadReports = async (period: DutyPeriod) =>
-      Promise.all(characters.map((character) => getDutyReport([character], period)));
-
-    let reports = await loadReports(selectedPeriod);
-    const reportCache = new Map<DutyPeriod, DutyReport[]>([['all', reports]]);
-    const pendingReports = new Map<DutyPeriod, Promise<DutyReport[]>>();
-
-    const buildReports = (items: DutyReport[], period: DutyPeriod, disabled = false, showControls = true) =>
-      items.map((item, index) =>
-        buildDutyContainer(item, period, disabled, showControls && index === 0),
-      );
-
     await interaction.editReply({
       flags: MessageFlags.IsComponentsV2,
-      components: buildReports(reports, selectedPeriod),
+      components: characters.map((character, index) => buildCharacterContainer(character, index)),
       allowedMentions: { parse: [] },
     });
 
@@ -208,15 +235,43 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     });
 
     collector.on('collect', async (component) => {
-      const period = component.customId.replace('dutytime:', '') as DutyPeriod;
-      if (!periods.some((entry) => entry.id === period)) {
+      const [, characterIndexValue, periodValue] = component.customId.split(':');
+      const characterIndex = Number(characterIndexValue);
+      const period = periodValue as DutyPeriod;
+
+      if (
+        !Number.isInteger(characterIndex) ||
+        characterIndex < 0 ||
+        characterIndex >= characters.length ||
+        !periods.some((entry) => entry.id === period)
+      ) {
         await component.deferUpdate();
         return;
       }
 
       await component.deferUpdate();
 
-      const department = getDepartment(reports[0]);
+      const character = characters[characterIndex];
+      const characterReport = {
+        characters: [character],
+        statistics: {
+          shiftCount: 0,
+          totalSeconds: 0,
+          averageSeconds: 0,
+          longestSeconds: 0,
+        },
+        active: Number(character.active) === 1,
+        period,
+        periodLabel: periods.find((entry) => entry.id === period)?.label ?? period,
+        startDate: null,
+        endDate: null,
+      } satisfies DutyReport;
+      const department = departmentStyles[character.job?.toLowerCase() ?? ''] ?? {
+        label: 'Public Safety',
+        color: 0x5865f2,
+        logo: 'https://cdn.discordapp.com/icons/1370049967023980594/f16aacba1b59dcef72fca7cb450ed827.webp?size=1024',
+      };
+
       const loadingMessage = await component.message.reply({
         flags: MessageFlags.IsComponentsV2,
         components: [buildLoadingContainer(period, department.color)],
@@ -224,32 +279,14 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
       });
 
       try {
-        selectedPeriod = period;
-
-        let nextReports = reportCache.get(period);
-        if (!nextReports) {
-          let pendingReport = pendingReports.get(period);
-          if (!pendingReport) {
-            pendingReport = loadReports(period);
-            pendingReports.set(period, pendingReport);
-          }
-
-          try {
-            nextReports = await pendingReport;
-            reportCache.set(period, nextReports);
-          } finally {
-            pendingReports.delete(period);
-          }
-        }
-
-        reports = nextReports;
+        const report = await getDutyReport([character], period);
         await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
-          components: buildReports(nextReports, period, false, false),
+          components: [buildDutyContainer(report, period, false, false)],
           allowedMentions: { parse: [] },
         });
       } catch (error) {
-        console.error(`[DutyTime] Failed to load ${period} statistics:`, error);
+        console.error(`[DutyTime] Failed to load ${period} statistics for character ${character.identifier}:`, error);
         await loadingMessage.edit({
           flags: MessageFlags.IsComponentsV2,
           components: [
@@ -262,7 +299,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     collector.on('end', async () => {
       await interaction
         .editReply({
-          components: buildReports(reports, selectedPeriod, true),
+          components: characters.map((character, index) => buildCharacterContainer(character, index, true)),
         })
         .catch(() => undefined);
     });
