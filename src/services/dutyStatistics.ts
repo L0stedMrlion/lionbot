@@ -115,6 +115,15 @@ export async function getDutyCharacters(discordId: string) {
        = u.job COLLATE utf8mb4_unicode_ci
       AND jg.grade = u.job_grade
     WHERE dt.discord_id = ?
+      AND (
+        dt.active = 1
+        OR EXISTS (
+          SELECT 1
+          FROM duty_patrols dp
+          WHERE dp.identifier = dt.identifier
+            AND dp.job IN ('police', 'sahp')
+        )
+      )
     ORDER BY dt.active DESC, dt.total_seconds DESC`,
     [discordId],
   );
@@ -145,9 +154,9 @@ export async function getDutyReport(
       COALESCE(SUM(duration), 0) AS totalSeconds,
       COALESCE(AVG(duration), 0) AS averageSeconds,
       COALESCE(MAX(duration), 0) AS longestSeconds
-    FROM duty_patrols
-    WHERE identifier IN (${placeholders})
-      AND job IN ('police', 'sahp')${conditions}`,
+    FROM duty_patrols dp
+    WHERE dp.identifier IN (${placeholders})
+      AND dp.job IN ('police', 'sahp')${conditions.replace(/date/g, 'dp.date')}`,
     params,
   );
 
