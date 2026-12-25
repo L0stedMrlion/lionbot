@@ -24,6 +24,12 @@ const periods: { id: DutyPeriod; label: string }[] = [
   { id: 'all', label: 'All Time' },
 ];
 
+const departmentStyles: Record<string, { label: string; color: number }> = {
+  police: { label: 'PD', color: 0x3498db },
+  ambulance: { label: 'EMS', color: 0xe74c3c },
+  fire: { label: 'FD', color: 0x992d22 },
+};
+
 export const command: CommandData = {
   name: 'dutytime',
   description: 'Shows LSPD, FD and EMS duty statistics',
@@ -47,35 +53,47 @@ function buildStatusPanel(content: string) {
   return new EmbedBuilder().setColor(0xed4245).setDescription(content);
 }
 
+function getDepartment(report: DutyReport) {
+  const job = report.characters.find((character) => character.job)?.job?.toLowerCase();
+  return departmentStyles[job ?? ''] ?? { label: 'Public Safety', color: 0x5865f2 };
+}
+
 function buildDutyEmbed(report: DutyReport) {
-  const characters = report.characters
-    .map((character) => {
-      const name = safeText(character.fullname || 'Unknown character');
-      const rank = safeText(character.jobLabel || character.job || 'Unknown rank');
-      return `> **${name}** - ${rank}`;
-    })
-    .join('\n');
-
+  const character = report.characters.find((entry) => entry.fullname);
+  const department = getDepartment(report);
+  const rank = character?.jobLabel || character?.job || 'Unknown rank';
   const stats = report.statistics;
-  const content =
-    `**Officer:** ${safeText(report.characters[0]?.fullname || 'Unknown')}\n` +
-    `**Status:** ${report.active ? '🟢 Currently on duty' : '⚫ Off duty'}\n\n` +
-    '**Character(s)**\n' +
-    (characters || '> No character details available') +
-    '\n\n' +
-    `**📊 ${report.periodLabel}**\n` +
-    `> **Total duty:** \`${formatDutyDuration(stats.totalSeconds)}\`\n` +
-    `> **Shifts:** \`${Number(stats.shiftCount)}\`\n` +
-    `> **Average shift:** \`${formatDutyDuration(stats.averageSeconds)}\`\n` +
-    `> **Longest shift:** \`${formatDutyDuration(stats.longestSeconds)}\`` +
-    (report.active
-      ? '\n\n> ℹ️ The currently active shift is not included until it is closed.'
-      : '');
 
-  return new EmbedBuilder()
-    .setColor(0x1f8b4c)
-    .setTitle('👮 Public Safety Duty Statistics')
-    .setDescription(content);
+  const embed = new EmbedBuilder()
+    .setColor(department.color)
+    .setTitle(`${department.label} Duty Statistics`)
+    .addFields(
+      { name: 'Name', value: safeText(character?.fullname || 'Unknown'), inline: true },
+      { name: 'Rank', value: safeText(rank), inline: true },
+      {
+        name: 'Status',
+        value: report.active ? '🟢 Currently on duty' : '⚫ Off duty',
+        inline: true,
+      },
+      { name: 'Total Duty', value: `\`${formatDutyDuration(stats.totalSeconds)}\``, inline: true },
+      { name: 'Shifts', value: `\`${Number(stats.shiftCount)}\``, inline: true },
+      {
+        name: 'Average Shift',
+        value: `\`${formatDutyDuration(stats.averageSeconds)}\``,
+        inline: true,
+      },
+      {
+        name: 'Longest Shift',
+        value: `\`${formatDutyDuration(stats.longestSeconds)}\``,
+        inline: true,
+      },
+    );
+
+  if (report.active) {
+    embed.setFooter({ text: 'The currently active shift is not included until it is closed.' });
+  }
+
+  return embed;
 }
 
 function buildPeriodRow(selected: DutyPeriod, disabled = false) {
@@ -91,11 +109,13 @@ function buildPeriodRow(selected: DutyPeriod, disabled = false) {
 }
 
 export async function chatInput({ interaction }: ChatInputCommandContext) {
-  const target = interaction.options.getUser('user') ?? interaction.user;
+  const selectedUser = interaction.options.getUser('user');
+  const target = selectedUser ?? interaction.user;
+  const isPublic = selectedUser !== null;
 
-  await interaction.deferReply({
-    flags: MessageFlags.Ephemeral,
-  });
+  await interaction.deferReply(
+    isPublic ? {} : { flags: MessageFlags.Ephemeral },
+  );
 
   try {
     const characters = await getDutyCharacters(target.id);
@@ -136,21 +156,41 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
         return;
       }
 
-      await component.deferUpdate();
-
       try {
         selectedPeriod = period;
         report = await getDutyReport(characters, selectedPeriod);
-        await interaction.editReply({
-          embeds: [buildDutyEmbed(report)],
-          components: [buildPeriodRow(selectedPeriod)],
-          allowedMentions: { parse: [] },
-        });
+
+        if (isPublic) {
+          await component.message.reply({
+            embeds: [buildDutyEmbed(report)],
+            allowedMentions: { parse: [] },
+          });
+          await component.update({
+            components: [buildPeriodRow(selectedPeriod)],
+          });
+        } else {
+          await component.update({
+            embeds: [buildDutyEmbed(report)],
+            components: [buildPeriodRow(selectedPeriod)],
+            allowedMentions: { parse: [] },
+          });
+        }
       } catch {
-        await interaction.editReply({
-          embeds: [buildStatusPanel('Unable to load duty statistics. Please try again later.')],
-          components: [],
-        });
+        if (isPublic) {
+          await component.reply({
+            embeds: [
+              buildStatusPanel('Unable to load duty statistics. Please try again later.'),
+            ],
+            flags: MessageFlags.Ephemeral,
+          });
+        } else {
+          await component.update({
+            embeds: [
+              buildStatusPanel('Unable to load duty statistics. Please try again later.'),
+            ],
+            components: [],
+          });
+        }
         collector.stop();
       }
     });
@@ -158,9 +198,7 @@ export async function chatInput({ interaction }: ChatInputCommandContext) {
     collector.on('end', async () => {
       await interaction
         .editReply({
-          embeds: [buildDutyEmbed(report)],
           components: [buildPeriodRow(selectedPeriod, true)],
-          allowedMentions: { parse: [] },
         })
         .catch(() => undefined);
     });
